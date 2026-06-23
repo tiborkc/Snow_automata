@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright
 
-SERVICE_NOW_BASE = "https://tshuservicedeskdev2.service-now.com"
+SERVICE_NOW_BASE = "https://tshuservicedeskdev.service-now.com"
 
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=False)

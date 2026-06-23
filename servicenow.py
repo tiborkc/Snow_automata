@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 import config
 
-TARGET_ORDER_ID = "260518-E00000011"
+TARGET_ORDER_ID = "260623-E00000003"
 
 
 def get_collection():
@@ -103,19 +103,24 @@ def safe_click(page, selector):
 def process_single_task(page, task_href):
     try:
         page.goto(f"{config.SERVICE_NOW_URL}/{task_href.lstrip('/')}")
-
         page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(1000)
 
         for btn in [
             "#tsm_set_accepted",
             "#tsm_set_assigned",
             "#tsm_set_active",
         ]:
-            safe_click(page, btn)
+            if safe_click(page, btn):
+                page.wait_for_timeout(2000)
 
-            safe_click(page, "#sysverb_update_and_stay")
+                if safe_click(page, "#sysverb_update_and_stay"):
+                    page.wait_for_timeout(2000)
+                    page.wait_for_load_state("networkidle")
 
         if safe_click(page, "#tsm_set_resolved"):
+            page.wait_for_timeout(2000)
+
             try:
                 tab = page.locator(
                     "span.tab_caption_text",
@@ -124,8 +129,7 @@ def process_single_task(page, task_href):
 
                 if tab.count() > 0:
                     tab.first.click(force=True)
-
-                    page.wait_for_timeout(500)
+                    page.wait_for_timeout(1000)
 
             except Exception as e:
                 print(f"[TAB ERROR] {e}")
@@ -136,13 +140,12 @@ def process_single_task(page, task_href):
 
             if resolver.count() > 0:
                 resolver.first.click(force=True)
-
                 page.wait_for_selector(
                     "#GwtDateTimePicker_ok",
                     timeout=5000,
                 )
-
                 page.click("#GwtDateTimePicker_ok")
+                page.wait_for_timeout(1000)
 
             page.select_option(
                 "select#wm_task\\.u_solved_by",
@@ -164,10 +167,16 @@ def process_single_task(page, task_href):
             if notes.count() > 0:
                 notes.first.fill(config.RESOLUTION_NOTES)
 
-            safe_click(page, "#sysverb_update_and_stay")
+            if safe_click(page, "#sysverb_update_and_stay"):
+                page.wait_for_timeout(2000)
+                page.wait_for_load_state("networkidle")
 
         if safe_click(page, "#tsm_set_closed"):
-            safe_click(page, "#sysverb_update_and_stay")
+            page.wait_for_timeout(2000)
+
+            if safe_click(page, "#sysverb_update_and_stay"):
+                page.wait_for_timeout(2000)
+                page.wait_for_load_state("networkidle")
 
     except Exception as e:
         print(f"[TASK ERROR] {e}")
@@ -176,35 +185,31 @@ def process_single_task(page, task_href):
 def process_tasks(page):
     try:
         container = page.locator("div#wm_order\\.wm_task\\.parent")
-
-        container.wait_for(
-            state="visible",
-            timeout=15000,
-        )
+        container.wait_for(state="visible", timeout=15000)
 
         rows = container.locator("tr.list_row")
+        row_count = rows.count()
 
-        for i in range(rows.count()):
+        task_hrefs = []
+        for i in range(row_count):
             row = rows.nth(i)
-
             link = row.locator("td.vt a.linked.formlink")
 
             if link.count() == 0:
                 continue
 
             task_text = link.first.inner_text().strip()
-
             flag = row.locator("td").nth(4).inner_text().strip()
 
             if task_text.startswith("WOT") and flag.lower() == "true":
                 href = link.first.get_attribute("href")
-
                 if href:
-                    process_single_task(page, href)
+                    task_hrefs.append(href)
 
-                    page.go_back()
-
-                    page.wait_for_load_state("networkidle")
+        for href in task_hrefs:
+            process_single_task(page, href)
+            page.go_back()
+            page.wait_for_load_state("networkidle")
 
     except Exception as e:
         print(f"[TASKS ERROR] {e}")
@@ -224,39 +229,45 @@ def run_snow(
             ignore_https_errors=True,
         )
 
-        page = context.new_page()
+        main_page = context.new_page()
 
         try:
             while not stop_event.is_set():
-                page.goto(build_order_list_url(target_order_id))
+                main_page.goto(build_order_list_url(target_order_id))
+                main_page.wait_for_load_state("networkidle")
 
-                page.wait_for_load_state("networkidle")
+                rows = main_page.locator("table#wm_order_table tbody tr.list_row")
+                row_count = rows.count()
 
-                rows = page.locator("table#wm_order_table tbody tr.list_row")
-
-                for i in range(rows.count()):
+                order_hrefs = []
+                for i in range(row_count):
                     row = rows.nth(i)
+                    link = row.locator("td.vt a.linked.formlink").first
 
-                    order_id = row.locator("td").nth(7).inner_text().strip()
+                    if link.count() > 0:
+                        href = link.get_attribute("href")
+                        if href:
+                            order_hrefs.append(href)
 
-                    state = row.locator("td").nth(4).inner_text().strip()
+                opened_tabs = []
+                for order_href in order_hrefs:
+                    if stop_event.is_set():
+                        break
 
-                    if order_id == target_order_id and state == "Work In Progress":
-                        link = row.locator("td.vt a.linked.formlink").first
+                    tab = context.new_page()
+                    tab.goto(f"{config.SERVICE_NOW_URL}/{order_href.lstrip('/')}")
+                    opened_tabs.append(tab)
 
-                        if link.count() > 0:
-                            href = link.get_attribute("href")
+                for tab in opened_tabs:
+                    if stop_event.is_set():
+                        tab.close()
+                        continue
 
-                            if href:
-                                page.goto(
-                                    f"{config.SERVICE_NOW_URL}/{href.lstrip('/')}"
-                                )
-
-                                page.wait_for_load_state("networkidle")
-
-                                process_tasks(page)
-
-                                break
+                    try:
+                        tab.wait_for_load_state("networkidle")
+                        process_tasks(tab)
+                    finally:
+                        tab.close()
 
                 time.sleep(5)
 

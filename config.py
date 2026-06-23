@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 
 load_dotenv(override=True)
 
-SERVICE_NOW_URL = "https://tshuservicedeskdev2.service-now.com"
+SERVICE_NOW_URL = "https://tshuservicedeskdev.service-now.com"
 
 
 SOLVED_BY_VALUE = "0"

@@ -131,8 +131,8 @@ def process_single_task(page, task_href):
                     tab.first.click(force=True)
                     page.wait_for_timeout(1000)
 
-            except Exception as e:
-                print(f"[TAB ERROR] {e}")
+            except Exception:
+                pass
 
             resolver = page.locator(
                 "button.btn-ref.date_time_trigger#wm_task\\.u_resolved_time\\.ui_policy_sensitive"

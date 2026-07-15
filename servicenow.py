@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 
 import config
 
-TARGET_ORDER_ID = "260701-E00000010"
+TARGET_ORDER_ID = "260715-E00000003"
 MAX_WORKERS = 5
 
 
@@ -268,7 +268,7 @@ def worker_process_job(order_href, worker_id, processed_list):
 
 def run_snow(stop_event: threading.Event, target_order_id: str):
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=False)
         main_context = browser.new_context(
             storage_state="servicenow_auth.json",
             ignore_https_errors=True,
